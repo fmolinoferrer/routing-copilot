@@ -6,3 +6,6 @@ __pycache__/
 .pytest_cache/
 .venv/
 .claude/
+
+# your own data for the scenario copilot (keep real data out of a public fork)
+my_data/

@@ -1,0 +1,14 @@
+mode,carrier,rate_multiplier
+LTL,Old Dominion,1.08
+LTL,XPO,0.95
+LTL,Saia,0.97
+LTL,Estes,1.0
+LTL,R+L Carriers,1.02
+LTL,ABF Freight,1.04
+TL,J.B. Hunt,1.0
+TL,Schneider,0.98
+TL,Knight-Swift,0.96
+TL,Werner,1.03
+TL,Landstar,1.05
+IM,J.B. Hunt Intermodal,1.0
+IM,Hub Group,0.97

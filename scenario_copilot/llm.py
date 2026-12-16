@@ -7,7 +7,8 @@ Two calls, both structured output into `ScenarioDelta`:
 The model is told NOT to guess. Deciding what is still ambiguous, and asking about it,
 is done by plain code in graph.py, so that behaviour is deterministic and testable.
 
-Without ANTHROPIC_API_KEY (or with ROUTING_COPILOT_OFFLINE=1) a keyword parser stands in.
+Pick any LangChain model with ROUTING_COPILOT_MODEL ("provider:model"). Without that
+provider's API key (or with ROUTING_COPILOT_OFFLINE=1) a keyword parser stands in.
 """
 
 from __future__ import annotations
@@ -21,9 +22,24 @@ from .state import ScenarioDelta, WindowChange
 
 MODEL = os.getenv("ROUTING_COPILOT_MODEL", "anthropic:claude-sonnet-5-5")
 
+# Which env var holds the key for each LangChain provider. Add yours here if it's missing.
+# Providers not listed (e.g. "ollama" running locally) are assumed to need no key.
+PROVIDER_KEYS = {
+    "anthropic": "ANTHROPIC_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "google_genai": "GOOGLE_API_KEY",
+    "mistralai": "MISTRAL_API_KEY",
+    "groq": "GROQ_API_KEY",
+    "bedrock_converse": "AWS_ACCESS_KEY_ID",
+}
+
 
 def offline() -> bool:
-    return os.getenv("ROUTING_COPILOT_OFFLINE") == "1" or not os.getenv("ANTHROPIC_API_KEY")
+    """No usable model configured -> the deterministic keyword parser stands in."""
+    if os.getenv("ROUTING_COPILOT_OFFLINE") == "1":
+        return True
+    key_var = PROVIDER_KEYS.get(MODEL.split(":", 1)[0])
+    return bool(key_var) and not os.getenv(key_var)
 
 
 def _structured():

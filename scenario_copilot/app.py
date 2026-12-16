@@ -25,7 +25,7 @@ except ImportError:
     pass
 
 from . import llm  # noqa: E402  (after load_dotenv so it sees the key)
-from .data import CARRIERS, LANES, ORIGIN, SHIPMENTS  # noqa: E402
+from .data import CARRIERS, DATA_DIR, LANES, ORIGIN, SHIPMENTS  # noqa: E402
 from .graph import build_graph  # noqa: E402
 from .optimizer import optimize  # noqa: E402
 from .state import ScenarioSettings  # noqa: E402
@@ -53,6 +53,7 @@ def bootstrap():
     return {
         "mode": "offline keyword parser" if llm.offline() else llm.MODEL,
         "origin": ORIGIN,
+        "data_source": "sample data (fake)" if DATA_DIR.name == "sample_data" else DATA_DIR.name,
         "defaults": defaults,
         "lanes": [{"region": r, "miles": lane.miles, "im_contract": lane.im_contract}
                   for r, lane in LANES.items()],

@@ -1,8 +1,9 @@
 # Routing Copilot — LangGraph human-in-the-loop demos for logistics
 
-> **What this repo is (and isn't).** A proof of concept for putting an LLM in front of an
-> optimization engine with **LangChain** (language → typed constraints) and **LangGraph**
-> (clarify, approve, resume). The optimizers here are **deliberately rudimentary, bare-bones
+> **What this repo is (and isn't).** A very bare-bones starting point for putting an LLM in
+> front of an optimization engine with **LangChain** (language → typed constraints) and
+> **LangGraph** (clarify, approve, resume). Fork it, pick your own language model, plug in your
+> own shipments, and take it from there. The optimizers here are **deliberately rudimentary, bare-bones
 > stand-ins**, a greedy heuristic and a small OR-Tools model, so the demo runs anywhere.
 > They are not the point and are not production optimization engines. In a real deployment,
 > the solver node would call your existing engine's API instead.
@@ -29,7 +30,7 @@ Copilot: A few quick questions before I change anything:
   1. Which window should I widen by 2 days: pickup, delivery, or both?
   2. Should loads be allowed to move earlier, later, or both?
   3. For intermodal, should the model use contract rates, spot rates, or both?
-     (We only hold contract rail rates on Chicago and Dallas.)
+     (We only hold contract rail rates on Chicago, Dallas.)
 You:     both windows, later only, contract
 Copilot: Here's the change I'd make:
            Pickup window: days late     0 → 2
@@ -65,13 +66,64 @@ The copilot never runs the model; the user does.
 ### Run it
 
 ```bash
+git clone https://github.com/<you>/routing-copilot && cd routing-copilot   # or your fork
+python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env            # optional: add your own ANTHROPIC_API_KEY
+cp .env.example .env            # then edit .env (see below); optional
 uvicorn scenario_copilot.app:app --port 8765
 # open http://localhost:8765
 ```
 
-Without a key it uses an offline keyword parser, so it still demos end to end.
+With no key it uses an offline keyword parser, so it still demos end to end. The header
+badge shows which model (or offline mode) is in use.
+
+### Make it yours
+
+This is meant as a starting point, not a product. The three things you'll most likely change:
+
+**1. Your language model and key.** Everything goes in `.env`, which is git-ignored:
+
+```bash
+ROUTING_COPILOT_MODEL=anthropic:claude-sonnet-5-5   # any LangChain "provider:model"
+ANTHROPIC_API_KEY=sk-ant-...                        # the key for that provider
+```
+
+| Provider | `ROUTING_COPILOT_MODEL` example | Key in `.env` | Extra install |
+|---|---|---|---|
+| Anthropic | `anthropic:claude-sonnet-5-5` | `ANTHROPIC_API_KEY` | (included) |
+| OpenAI | `openai:gpt-4.1` | `OPENAI_API_KEY` | `pip install langchain-openai` |
+| Google | `google_genai:gemini-2.5-pro` | `GOOGLE_API_KEY` | `pip install langchain-google-genai` |
+| Ollama (local) | `ollama:llama3.1` | none | `pip install langchain-ollama` |
+
+Anthropic is the only one tested live. The model must support structured output
+(`with_structured_output(..., method="json_schema")`). Another provider not in the table?
+Add its key's env var to `PROVIDER_KEYS` in `scenario_copilot/llm.py`.
+
+**2. Your own data.** The app reads three CSV files. Copy `scenario_copilot/sample_data/`,
+replace the rows, and point the app at your folder:
+
+```bash
+ROUTING_COPILOT_DATA_DIR=my_data
+```
+
+| File | Columns |
+|---|---|
+| `lanes.csv` | `origin, destination, miles, intermodal_contract` (yes/no) |
+| `shipments.csv` | `id, customer, destination, pallets, weight_lbs, pickup_date, delivery_date` (YYYY-MM-DD) |
+| `carriers.csv` | `mode` (LTL / TL / IM), `carrier`, `rate_multiplier` (1.00 = base price) |
+
+Kept simple on purpose: one origin, and every shipment's destination must be a row in
+`lanes.csv`. The loader says which row is wrong if not. Don't commit real customer data to a
+public fork: put your folder in `.gitignore`.
+
+**3. Your own optimizer.** `optimize(settings) -> result` in `scenario_copilot/optimizer.py` is
+the only thing the app calls to run a scenario. Replace its body with a call to your real
+engine (an API, a solver model, a queue) and keep the return shape the UI reads, or change
+the UI to match. The LangChain and LangGraph layers don't need to change.
+
+Adding a setting (say, "max transit days") means adding it to `ScenarioSettings` and
+`ScenarioDelta` in `state.py`, to `apply_delta` / `find_missing` in `graph.py` if it can be
+ambiguous, to the prompt in `llm.py`, and to the form in `static/index.html`.
 
 ### Live LLM notes
 - Verified with `anthropic:claude-sonnet-5-5`. Current Claude models reject a non-default
@@ -156,10 +208,9 @@ python -m routing_copilot.cli resume <thread_id> approve
 Other answers at the approval step: `approve:balanced`, `revise:skip S3 too`, `reject`.
 
 #### API keys
-You bring your own key. It's read from your environment or a local `.env` (git-ignored).
-With no key, an **offline mode** swaps the LLM for a deterministic rule-based parser so the
-graph, tests and CI all run free. Set `ROUTING_COPILOT_MODEL` to use another provider
-(for example `openai:gpt-4.1` after `pip install langchain-openai`).
+Same as the web app: choose a model with `ROUTING_COPILOT_MODEL` and put that provider's key
+in `.env` (see [Make it yours](#make-it-yours)). With no key, an **offline mode** swaps the LLM
+for a deterministic rule-based parser so the graph, tests and CI all run free.
 
 ### Tests
 

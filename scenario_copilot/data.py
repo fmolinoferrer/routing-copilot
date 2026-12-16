@@ -1,21 +1,30 @@
-"""Fake shipments for a fictional shipper, "Harbor Goods", out of one DC.
+"""Shipments, lanes and carriers, loaded from three CSV files.
 
-Two weeks of outbound orders to five regions. Each order has a requested
-pickup date and a requested delivery date (pickup + truckload transit), so with
-zero flexibility almost nothing can share a truck. Loosening the windows lets
-orders on the same lane line up on the same day, which is where the savings
-come from. Everything here is synthetic and generated from a fixed seed.
+By default this reads `scenario_copilot/sample_data/`: fake orders for a fictional shipper
+("Harbor Goods", one DC in NJ) with real carrier names and made-up rates.
+
+To use your own data, copy that folder, replace the rows, and point the app at it:
+
+    ROUTING_COPILOT_DATA_DIR=path/to/my_data
+
+Files (headers must match):
+  lanes.csv      origin, destination, miles, intermodal_contract (yes/no)
+  shipments.csv  id, customer, destination, pallets, weight_lbs, pickup_date, delivery_date (YYYY-MM-DD)
+  carriers.csv   mode (LTL / TL / IM), carrier, rate_multiplier (1.00 = base price)
+
+Kept deliberately simple: one origin, every shipment's destination must be a lane.
 """
 
 from __future__ import annotations
 
+import csv
 import math
-import random
+import os
 from dataclasses import dataclass
 from datetime import date, timedelta
+from pathlib import Path
 
-ORIGIN = "Harbor Goods DC (Edison, NJ)"
-START = date(2027, 1, 4)  # a Monday; day 0 of the planning horizon
+DATA_DIR = Path(os.getenv("ROUTING_COPILOT_DATA_DIR") or Path(__file__).parent / "sample_data")
 
 
 @dataclass(frozen=True)
@@ -31,26 +40,6 @@ class Lane:
     @property
     def im_capable(self) -> bool:  # rail only makes sense on long hauls
         return self.miles >= 700
-
-
-LANES = {
-    lane.region: lane
-    for lane in [
-        Lane("Boston, MA", 220, False),
-        Lane("Pittsburgh, PA", 370, False),
-        Lane("Chicago, IL", 790, True),
-        Lane("Atlanta, GA", 870, False),
-        Lane("Dallas, TX", 1550, True),
-    ]
-}
-
-CUSTOMERS = {
-    "Boston, MA": ["Bayside Grocers", "Charles St Market", "North End Supply"],
-    "Pittsburgh, PA": ["Three Rivers Foods", "Allegheny Retail", "Steel City Mart"],
-    "Chicago, IL": ["Lakeshore Market", "Prairie Pantry", "Windy City Goods", "Loop Wholesale"],
-    "Atlanta, GA": ["Peachtree Provisions", "Southern Table", "Midtown Fresh"],
-    "Dallas, TX": ["Lone Star Grocers", "Trinity Supply", "Big D Foods", "Plano Pantry"],
-}
 
 
 @dataclass(frozen=True)
@@ -71,39 +60,41 @@ class Shipment:
         }
 
 
+def _rows(name: str) -> list[dict]:
+    with open(DATA_DIR / name, newline="", encoding="utf-8-sig") as f:
+        return [{k.strip(): (v or "").strip() for k, v in row.items()} for row in csv.DictReader(f)]
+
+
+def _load():
+    lane_rows = _rows("lanes.csv")
+    origins = {r["origin"] for r in lane_rows}
+    if len(origins) != 1:
+        raise ValueError(f"lanes.csv: expected one origin, found {sorted(origins)}")
+    lanes = {r["destination"]: Lane(r["destination"], int(r["miles"]),
+                                    r["intermodal_contract"].lower() in ("yes", "y", "true", "1"))
+             for r in lane_rows}
+
+    ship_rows = _rows("shipments.csv")
+    for r in ship_rows:
+        if r["destination"] not in lanes:
+            raise ValueError(f"shipments.csv: {r['id']} goes to {r['destination']!r}, which is not in lanes.csv")
+    start = min(date.fromisoformat(r["pickup_date"]) for r in ship_rows)  # day 0 of the horizon
+    shipments = [Shipment(
+        id=r["id"], customer=r["customer"], region=r["destination"],
+        pallets=int(r["pallets"]), weight_lbs=int(float(r["weight_lbs"])),
+        pickup_day=(date.fromisoformat(r["pickup_date"]) - start).days,
+        delivery_day=(date.fromisoformat(r["delivery_date"]) - start).days,
+    ) for r in ship_rows]
+
+    carriers: dict[str, dict[str, float]] = {"LTL": {}, "TL": {}, "IM": {}}
+    for r in _rows("carriers.csv"):
+        carriers[r["mode"].upper()][r["carrier"]] = float(r["rate_multiplier"])
+    return origins.pop(), start, lanes, shipments, carriers
+
+
+ORIGIN, START, LANES, SHIPMENTS, CARRIERS = _load()
+ALL_CARRIERS = [c for mode in CARRIERS.values() for c in mode]
+
+
 def day_label(d: int) -> str:
     return (START + timedelta(days=d)).strftime("%a %b %d")
-
-
-def build_shipments(seed: int = 11, n: int = 42) -> list[Shipment]:
-    rng = random.Random(seed)
-    regions = list(LANES)
-    weights = [2, 2, 4, 3, 3]  # more volume on the long lanes
-    workdays = [d for d in range(12) if (START + timedelta(days=d)).weekday() < 5]
-    out = []
-    for i in range(n):
-        region = rng.choices(regions, weights)[0]
-        # mostly LTL-sized orders, plus some too big for LTL (> 10 pallets or > 10,000 lbs)
-        pallets = rng.choice([2, 3, 4, 5, 6, 7, 8, 12, 14, 16])
-        pickup = rng.choice(workdays)
-        out.append(Shipment(
-            id=f"SH-{1001 + i}",
-            customer=rng.choice(CUSTOMERS[region]),
-            region=region,
-            pallets=pallets,
-            weight_lbs=pallets * rng.randint(700, 1300),
-            pickup_day=pickup,
-            delivery_day=pickup + LANES[region].tl_transit + rng.choice([0, 0, 1, 2]),  # some orders have slack
-        ))
-    return out
-
-
-SHIPMENTS = build_shipments()
-
-# Real carrier names, FAKE rates: each multiplier scales the base price for its mode.
-CARRIERS = {
-    "LTL": {"Old Dominion": 1.08, "XPO": 0.95, "Saia": 0.97, "Estes": 1.00, "R+L Carriers": 1.02, "ABF Freight": 1.04},
-    "TL": {"J.B. Hunt": 1.00, "Schneider": 0.98, "Knight-Swift": 0.96, "Werner": 1.03, "Landstar": 1.05},
-    "IM": {"J.B. Hunt Intermodal": 1.00, "Hub Group": 0.97},
-}
-ALL_CARRIERS = [c for mode in CARRIERS.values() for c in mode]

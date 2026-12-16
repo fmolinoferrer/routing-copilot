@@ -1,0 +1,6 @@
+origin,destination,miles,intermodal_contract
+"Harbor Goods DC (Edison, NJ)","Boston, MA",220,no
+"Harbor Goods DC (Edison, NJ)","Pittsburgh, PA",370,no
+"Harbor Goods DC (Edison, NJ)","Chicago, IL",790,yes
+"Harbor Goods DC (Edison, NJ)","Atlanta, GA",870,no
+"Harbor Goods DC (Edison, NJ)","Dallas, TX",1550,yes

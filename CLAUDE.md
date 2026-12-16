@@ -40,7 +40,7 @@ python -m routing_copilot.cli diagram
 - `routing_copilot/cli.py`: SqliteSaver + serializer allow-list, run/resume/show/diagram
 - `tests/test_graph.py`: offline evals using `InMemorySaver`
 - `scenario_copilot/`: web demo (FastAPI + one HTML page). Same split: `llm.py` (LangChain),
-  `graph.py` (LangGraph), `optimizer.py` (bare-bones heuristic, no LLM), `data.py` (fake orders,
+  `graph.py` (LangGraph), `optimizer.py` (bare-bones heuristic, no LLM), `data.py` (loads lanes/shipments/carriers CSVs from `sample_data/` or `ROUTING_COPILOT_DATA_DIR`; sample orders are fake,
   real carrier names with fake rates), `app.py` (endpoints). Tests in `tests/test_scenario.py`.
   Run: `uvicorn scenario_copilot.app:app --port 8765`
 

@@ -121,3 +121,37 @@ def test_unknown_carrier_triggers_a_question(graph):
 def test_known_carrier_alias_is_normalized(graph):
     out = graph.invoke({"message": "exclude jb hunt intermodal", "settings": DEFAULTS}, cfg("g"))
     assert out["__interrupt__"][0].value["diff"][0]["after"] == ["J.B. Hunt Intermodal"]
+
+
+def test_offline_depends_on_the_chosen_providers_key(monkeypatch):
+    from scenario_copilot import llm
+
+    monkeypatch.delenv("ROUTING_COPILOT_OFFLINE", raising=False)
+    monkeypatch.setattr(llm, "MODEL", "openai:gpt-4.1")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")       # a key for a different provider doesn't count
+    assert llm.offline()
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+    assert not llm.offline()
+    monkeypatch.setattr(llm, "MODEL", "ollama:llama3.1")  # local model, no key needed
+    assert not llm.offline()
+
+
+def test_loads_your_own_csv_data(tmp_path, monkeypatch):
+    from scenario_copilot import data
+
+    (tmp_path / "lanes.csv").write_text("origin,destination,miles,intermodal_contract\nMy DC,Reno,900,yes\n")
+    (tmp_path / "shipments.csv").write_text(
+        "id,customer,destination,pallets,weight_lbs,pickup_date,delivery_date\n"
+        "A1,Acme,Reno,4,4000,2027-03-02,2027-03-05\nA2,Acme,Reno,6,6000,2027-03-01,2027-03-04\n")
+    (tmp_path / "carriers.csv").write_text("mode,carrier,rate_multiplier\nTL,My Carrier,1.0\nLTL,My LTL,1.1\n")
+    monkeypatch.setattr(data, "DATA_DIR", tmp_path)
+    origin, start, lanes, shipments, carriers = data._load()
+    assert origin == "My DC" and lanes["Reno"].im_contract
+    assert [s.pickup_day for s in shipments] == [1, 0]   # days counted from the earliest pickup
+    assert carriers["TL"] == {"My Carrier": 1.0} and carriers["IM"] == {}
+
+    (tmp_path / "shipments.csv").write_text(
+        "id,customer,destination,pallets,weight_lbs,pickup_date,delivery_date\nB1,Acme,Nowhere,1,100,2027-03-01,2027-03-02\n")
+    with pytest.raises(ValueError, match="not in lanes.csv"):
+        data._load()

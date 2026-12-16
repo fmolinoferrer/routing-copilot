@@ -61,7 +61,8 @@ def question_for(slot: str, delta: dict) -> str:
         name = slot.split(":", 1)[1]
         return f"I don't have a carrier called \"{name}\". Which one did you mean? ({', '.join(ALL_CARRIERS)})"
     return (f"For intermodal, should the model use contract rates, spot rates, or both? "
-            f"(We only hold contract rail rates on {' and '.join(IM_CONTRACT_LANES)}.)")
+            + (f"(We only hold contract rail rates on {', '.join(IM_CONTRACT_LANES)}.)" if IM_CONTRACT_LANES
+               else "(No lane has a contract rail rate, so contract-only means no rail.)"))
 
 
 def apply_delta(settings: dict, delta: dict) -> tuple[dict, list[str]]:
