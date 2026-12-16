@@ -1,0 +1,7 @@
+.env
+*.sqlite
+*.sqlite-*
+outputs/
+__pycache__/
+.pytest_cache/
+.venv/
