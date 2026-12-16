@@ -274,7 +274,7 @@ $("#chips").onclick = (e) => { if (e.target.classList.contains("chip")) send(e.t
 
 (async () => {
   const b = await fetch("/api/bootstrap").then((r) => r.json());
-  $("#mode").textContent = "Language model: " + b.mode;
+  $("#mode").textContent = "Language model: " + b.mode + (b.tracing ? " · LangSmith tracing on" : "");
   $("#origin").textContent = `Origin ${b.origin} · ${b.shipments.length} orders · data: ${b.data_source}`;
   DEFAULTS = b.defaults; S = structuredClone(DEFAULTS); BASE = b.baseline; ranWith = structuredClone(DEFAULTS);
   CARRIERS = b.carriers; buildWindows(); buildCarriers();

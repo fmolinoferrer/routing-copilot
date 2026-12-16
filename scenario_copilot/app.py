@@ -8,6 +8,7 @@ then presses Run scenario. The Run endpoint is plain code calling the optimizer.
 
 from __future__ import annotations
 
+import os
 import uuid
 from pathlib import Path
 
@@ -52,6 +53,7 @@ def bootstrap():
     defaults = ScenarioSettings().model_dump()
     return {
         "mode": "offline keyword parser" if llm.offline() else llm.MODEL,
+        "tracing": os.getenv("LANGSMITH_TRACING", "").lower() == "true",
         "origin": ORIGIN,
         "data_source": "sample data (fake)" if DATA_DIR.name == "sample_data" else DATA_DIR.name,
         "defaults": defaults,
@@ -71,7 +73,11 @@ def run(settings: ScenarioSettings):
 @app.post("/api/chat")
 def chat(body: ChatIn):
     thread = body.thread_id or uuid.uuid4().hex[:8]
-    config = {"configurable": {"thread_id": thread}}
+    # run_name / tags / metadata only matter if LangSmith tracing is on (see .env.example).
+    # LangSmith groups traces with the same "thread_id" metadata into one conversation.
+    config = {"configurable": {"thread_id": thread}, "run_name": "scenario-copilot",
+              "tags": ["scenario-copilot", llm.MODEL if not llm.offline() else "offline"],
+              "metadata": {"thread_id": thread}}
     paused = body.thread_id and graph.get_state(config).next
     try:
         if paused:   # we're mid-conversation: the message answers the pending interrupt

@@ -125,6 +125,28 @@ Adding a setting (say, "max transit days") means adding it to `ScenarioSettings`
 `ScenarioDelta` in `state.py`, to `apply_delta` / `find_missing` in `graph.py` if it can be
 ambiguous, to the prompt in `llm.py`, and to the form in `static/index.html`.
 
+### See what it's doing: LangSmith tracing (optional)
+
+LangChain and LangGraph report to [LangSmith](https://smith.langchain.com) with no code
+changes: turn it on in `.env` and every conversation shows up as a trace. You can see each
+graph node (interpret → check → clarify → propose), the exact prompt and structured output of
+every model call, latency, token cost, and where an interrupt paused the run.
+
+```bash
+LANGSMITH_TRACING=true
+LANGSMITH_API_KEY=lsv2_...          # smith.langchain.com → Settings → API Keys
+LANGSMITH_PROJECT=routing-copilot   # created on first trace
+```
+
+Runs are named `scenario-copilot` / `routing-copilot`, tagged with the model, and carry the
+conversation's `thread_id`, so a clarify → answer → approve exchange groups into one thread.
+The header badge says when tracing is on. Leave it off to send nothing anywhere; tests and CI
+never trace. Note that traces include your prompts and data, so check what you're allowed to
+send before tracing real shipments.
+
+Natural next step: save traced requests as a LangSmith dataset and run them as an eval set
+whenever you change the prompt or the model.
+
 ### Live LLM notes
 - Verified with `anthropic:claude-sonnet-5-5`. Current Claude models reject a non-default
   `temperature`, so the code no longer sets `temperature=0` (this was the first live-test fix).
@@ -228,5 +250,5 @@ distance at 35 mph plus 15 min service per stop. A prototype, not a production r
 
 ### Roadmap
 - Real road distances (OSRM) and delivery time windows
-- LLM eval set in LangSmith (request → expected spec)
+- LLM eval set in LangSmith (request → expected spec); tracing is already wired in
 - FastAPI + small web UI for the approval step; Postgres checkpointer

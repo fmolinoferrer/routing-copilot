@@ -16,6 +16,7 @@ import argparse
 import json
 import sqlite3
 import uuid
+import sys
 
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -42,6 +43,12 @@ def _graph():
     return build_graph(SqliteSaver(conn, serde=serde))
 
 
+def _config(thread_id: str) -> dict:
+    """Checkpoint thread + labels for LangSmith traces (ignored unless tracing is on)."""
+    return {"configurable": {"thread_id": thread_id}, "run_name": "routing-copilot",
+            "tags": ["routing-copilot"], "metadata": {"thread_id": thread_id}}
+
+
 def _report(graph, config, result) -> None:
     if "__interrupt__" in result:
         payload = result["__interrupt__"][0].value
@@ -63,6 +70,7 @@ def main() -> None:
     sh = sub.add_parser("show"); sh.add_argument("thread_id")
     sub.add_parser("diagram")
     args = p.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows consoles choke on ⏸ ✅
 
     if args.cmd == "diagram":
         print(build_graph().get_graph().draw_mermaid())
@@ -72,10 +80,10 @@ def main() -> None:
     graph = _graph()
 
     if args.cmd == "run":
-        config = {"configurable": {"thread_id": uuid.uuid4().hex[:8]}}
+        config = _config(uuid.uuid4().hex[:8])
         _report(graph, config, graph.invoke({"request": args.request}, config))
     elif args.cmd == "resume":
-        config = {"configurable": {"thread_id": args.thread_id}}
+        config = _config(args.thread_id)
         _report(graph, config, graph.invoke(Command(resume=args.answer), config))
     elif args.cmd == "show":
         config = {"configurable": {"thread_id": args.thread_id}}
