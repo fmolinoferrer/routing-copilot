@@ -26,7 +26,7 @@ def _chat():
     # Imported lazily so offline mode never needs provider packages configured.
     from langchain.chat_models import init_chat_model
 
-    return init_chat_model(MODEL, temperature=0)
+    return init_chat_model(MODEL)
 
 
 # ---------------------------------------------------------------- parsing

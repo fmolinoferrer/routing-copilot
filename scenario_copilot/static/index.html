@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lanewise · Scenario modeling</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #fff; --ink: #1d2433; --muted: #6b7385; --line: #e3e6ec;
+    --brand: #0f5c63; --brand-soft: #e3f1f2; --accent: #2563eb; --good: #15803d; --good-soft: #e8f5ec;
+    --warn-soft: #fff6dd; --hl: #fff3c4; --radius: 10px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); font-size: 14px; }
+  header { background: var(--brand); color: #fff; display: flex; align-items: center; gap: 28px; padding: 0 24px; height: 56px; }
+  .logo { font-weight: 700; font-size: 18px; letter-spacing: .3px; display: flex; align-items: center; gap: 8px; }
+  .logo span.mark { width: 22px; height: 22px; border-radius: 6px; background: #7fd3d9; display: inline-block; position: relative; }
+  .logo span.mark::after { content: ""; position: absolute; left: 5px; right: 5px; top: 10px; height: 2px; background: var(--brand); box-shadow: 0 -5px 0 var(--brand), 0 5px 0 var(--brand); }
+  nav a { color: #cfe7e9; text-decoration: none; margin-right: 20px; padding: 18px 0; }
+  nav a.on { color: #fff; border-bottom: 3px solid #7fd3d9; }
+  .badge { margin-left: auto; font-size: 12px; background: rgba(255,255,255,.14); padding: 4px 10px; border-radius: 20px; }
+  main { display: grid; grid-template-columns: minmax(0,1fr) 380px; gap: 20px; padding: 20px 24px; max-width: 1500px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 20px; }
+  h1 { font-size: 18px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 0 0 12px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 16px 0; }
+  .ctl { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; transition: background .6s; }
+  .ctl.changed { background: var(--hl); }
+  .ctl .t { font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); margin-bottom: 10px; }
+  .row { display: flex; align-items: center; justify-content: space-between; margin: 6px 0; }
+  .step { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .step button { border: 0; background: #f7f8fa; width: 28px; height: 28px; cursor: pointer; font-size: 15px; }
+  .step span { width: 34px; text-align: center; font-weight: 600; }
+  .sel { font-size: 13px; margin-bottom: 8px; } .sel b { font-size: 15px; }
+  .dual { position: relative; height: 28px; }
+  .dual .rail { position: absolute; left: 8px; right: 8px; top: 12px; height: 4px; background: #e3e6ec; border-radius: 2px; }
+  .dual .band { position: absolute; top: 12px; height: 4px; background: var(--accent); border-radius: 2px; }
+  .dual .zero { position: absolute; top: 7px; height: 14px; width: 2px; margin-left: -1px; background: #9aa3b2; left: 50%; }
+  .dual input { position: absolute; left: 0; width: 100%; top: 6px; margin: 0; -webkit-appearance: none; appearance: none; background: none; pointer-events: none; height: 16px; }
+  .dual input::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; box-shadow: 0 0 0 1px var(--accent); cursor: grab; }
+  .dual input::-moz-range-thumb { pointer-events: auto; width: 13px; height: 13px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; box-shadow: 0 0 0 1px var(--accent); cursor: grab; }
+  .ticks { display: flex; justify-content: space-between; padding: 0 4px; font-size: 10px; color: var(--muted); }
+  .ticks span { width: 10px; text-align: center; }
+  .carriers { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px 16px; }
+  .carriers .mh { font-size: 12px; color: var(--muted); margin: 2px 0 4px; }
+  .carriers label { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 3px 0; cursor: pointer; }
+  .carriers input { accent-color: #b91c1c; }
+  .carriers label.x { color: #b91c1c; text-decoration: line-through; }
+  .ctl.wide { grid-column: 1 / -1; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; padding: 5px 10px; cursor: pointer; font-size: 13px; }
+  .seg button.on { background: var(--brand); color: #fff; }
+  .seg.disabled { opacity: .4; pointer-events: none; }
+  .actions { display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+  .btn { border: 1px solid var(--line); background: #fff; padding: 9px 16px; border-radius: 7px; cursor: pointer; font-size: 14px; }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+  .btn.small { padding: 5px 12px; font-size: 13px; }
+  .stale { color: #a16207; font-size: 13px; margin-right: auto; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi { background: #f7f8fa; border-radius: 8px; padding: 12px 14px; }
+  .kpi .l { font-size: 12px; color: var(--muted); } .kpi .v { font-size: 22px; font-weight: 600; margin-top: 2px; }
+  .kpi .d { font-size: 12px; margin-top: 2px; } .down { color: var(--good); } .flat { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 6px 8px; }
+  td { border-bottom: 1px solid #f0f1f4; padding: 6px 8px; vertical-align: top; }
+  td.num, th.num { text-align: right; }
+  .mode { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; }
+  .mode.TL { background: #e0ecff; color: #1e40af; } .mode.IM { background: #e7f6e9; color: #166534; } .mode.LTL { background: #f1f2f4; color: #4b5563; }
+  .ids { color: var(--muted); font-size: 12px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  /* chat */
+  .chat { position: sticky; top: 20px; height: calc(100vh - 96px); display: flex; flex-direction: column; padding: 0; }
+  .chat .head { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .msgs { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .m { max-width: 92%; padding: 9px 12px; border-radius: 10px; line-height: 1.45; }
+  .m.u { align-self: flex-end; background: var(--brand); color: #fff; border-bottom-right-radius: 3px; }
+  .m.a { align-self: flex-start; background: #f2f4f7; border-bottom-left-radius: 3px; }
+  .m.a ol { margin: 6px 0 0; padding-left: 20px; } .m.a li { margin: 3px 0; }
+  .m.a table { margin: 8px 0; background: #fff; border-radius: 6px; }
+  .m .note { color: #a16207; font-size: 12px; margin-top: 4px; }
+  .m .btns { display: flex; gap: 8px; margin-top: 8px; }
+  .chips { padding: 0 16px 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { border: 1px solid var(--line); background: #fff; border-radius: 14px; padding: 5px 10px; font-size: 12px; cursor: pointer; text-align: left; }
+  .chip:hover { border-color: var(--brand); }
+  .input { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .input input { flex: 1; border: 1px solid var(--line); border-radius: 7px; padding: 9px 11px; font-size: 14px; }
+  .typing { color: var(--muted); font-size: 13px; font-style: italic; }
+  .arrow { color: var(--muted); padding: 0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><span class="mark"></span>Lanewise</div>
+  <nav><a href="#">Shipments</a><a href="#" class="on">Scenarios</a><a href="#">Carriers</a><a href="#">Reports</a></nav>
+  <div class="badge" id="mode">…</div>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <h1>Scenario: January outbound consolidation</h1>
+      <div class="sub" id="origin"></div>
+      <div class="controls">
+        <div class="ctl" id="c-pickup"><div class="t">Pickup window</div><div class="win" data-p="pickup"></div></div>
+        <div class="ctl" id="c-delivery"><div class="t">Delivery window</div><div class="win" data-p="delivery"></div></div>
+        <div class="ctl" id="c-intermodal"><div class="t">Intermodal (rail)</div>
+          <div class="row">Allowed <span class="seg" id="im"><button data-v="true">On</button><button data-v="false">Off</button></span></div>
+          <div class="row">Rates <span class="seg" id="rates"><button data-v="contract">Contract</button><button data-v="spot">Spot</button><button data-v="both">Both</button></span></div></div>
+        <div class="ctl" id="c-stops"><div class="t">Truckload</div>
+          <div class="row">Max stops per truck <span class="step" data-k="max_stops"></span></div>
+          <div class="row sub">TL / IM: 26 pallets · 45,000 lbs</div>
+          <div class="row sub">LTL: 10 pallets · 10,000 lbs per order</div></div>
+        <div class="ctl wide" id="c-carriers"><div class="t">Exclude carriers <span style="text-transform:none;letter-spacing:0">(checked = not used in this scenario)</span></div>
+          <div class="carriers" id="carriers"></div></div>
+      </div>
+      <div class="actions">
+        <span class="stale" id="stale"></span>
+        <button class="btn" id="reset">Reset to default</button>
+        <button class="btn primary" id="run">Run scenario ▶</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 id="res-title">Results</h2>
+      <div class="kpis" id="kpis"></div>
+      <table><thead><tr><th>Mode</th><th>Carrier</th><th>Lane</th><th>Ship</th><th>Arrive</th><th class="num">Stops</th><th class="num">Pallets</th><th class="num">Fill</th><th class="num">Cost</th><th>Orders</th></tr></thead>
+        <tbody id="plan"></tbody></table>
+    </div>
+
+    <div class="card"><details><summary id="ship-sum">Orders</summary>
+      <table style="margin-top:10px"><thead><tr><th>Order</th><th>Customer</th><th>Lane</th><th class="num">Pallets</th><th class="num">Lbs</th><th>Requested pickup</th><th>Requested delivery</th></tr></thead>
+        <tbody id="ships"></tbody></table></details></div>
+  </section>
+
+  <aside class="card chat">
+    <div class="head"><h2 style="margin:0">Scenario copilot</h2><div class="sub">Describe a change. I'll check what you mean, then update the settings for you to run.</div></div>
+    <div class="msgs" id="msgs"></div>
+    <div class="chips" id="chips"></div>
+    <form class="input" id="form"><input id="text" placeholder="Expand the shipment window by 2 days and allow intermodal" autocomplete="off"><button class="btn primary">Send</button></form>
+  </aside>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const money = (n) => "$" + Math.round(n).toLocaleString();
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let S = {}, DEFAULTS = {}, BASE = null, thread = null, ranWith = null;
+const LIMITS = { max_stops: [1,6] };
+
+let CARRIERS = {};
+const dayTxt = (n, w) => `${n} day${n === 1 ? "" : "s"} ${w}`;
+function buildWindows() {
+  document.querySelectorAll(".win").forEach((el) => {
+    const p = el.dataset.p;
+    el.innerHTML = `<div class="sel">Selected: <b class="se"></b> · <b class="sl"></b></div>
+      <div class="dual"><div class="rail"></div><div class="band"></div><div class="zero"></div>
+        <input type="range" class="e" min="-5" max="5" step="1" aria-label="${p} days early">
+        <input type="range" class="l" min="-5" max="5" step="1" aria-label="${p} days late"></div>
+      <div class="ticks">${[-5,-4,-3,-2,-1,0,1,2,3,4,5].map((n) => `<span>${n > 0 ? "+" + n : n}</span>`).join("")}</div>
+      <div class="ticks" style="justify-content:center">days vs. requested date</div>`;
+    el.querySelector(".e").oninput = (ev) => { S[p + "_early"] = Math.max(0, -Number(ev.target.value)); renderControls(); };
+    el.querySelector(".l").oninput = (ev) => { S[p + "_late"] = Math.max(0, Number(ev.target.value)); renderControls(); };
+  });
+}
+function buildCarriers() {
+  $("#carriers").innerHTML = Object.entries(CARRIERS).map(([mode, list]) =>
+    `<div><div class="mh">${{LTL: "LTL", TL: "Truckload", IM: "Intermodal"}[mode]}</div>${list.map((c) =>
+      `<label><input type="checkbox" value="${c}">${c}</label>`).join("")}</div>`).join("");
+  $("#carriers").onchange = (e) => {
+    const c = e.target.value;
+    S.excluded_carriers = e.target.checked ? [...S.excluded_carriers, c] : S.excluded_carriers.filter((x) => x !== c);
+    renderControls();
+  };
+}
+function renderControls() {
+  document.querySelectorAll(".win").forEach((el) => {
+    const p = el.dataset.p, e = S[p + "_early"], l = S[p + "_late"];
+    el.querySelector(".e").value = -e; el.querySelector(".l").value = l;
+    el.querySelector(".se").textContent = dayTxt(e, "early"); el.querySelector(".sl").textContent = dayTxt(l, "late");
+    const pos = (v) => `calc(8px + (100% - 16px) * ${(v + 5) / 10})`;
+    const band = el.querySelector(".band"); band.style.left = pos(-e); band.style.width = `calc((100% - 16px) * ${(e + l) / 10})`;
+  });
+  document.querySelectorAll("#carriers input").forEach((i) => {
+    i.checked = S.excluded_carriers.includes(i.value); i.parentElement.classList.toggle("x", i.checked); });
+  document.querySelectorAll(".step").forEach((el) => {
+    const k = el.dataset.k;
+    el.innerHTML = `<button data-d="-1">−</button><span>${S[k]}</span><button data-d="1">+</button>`;
+  });
+  document.querySelectorAll("#im button").forEach((b) => b.classList.toggle("on", String(S.intermodal) === b.dataset.v));
+  document.querySelectorAll("#rates button").forEach((b) => b.classList.toggle("on", S.intermodal_rates === b.dataset.v));
+  $("#rates").classList.toggle("disabled", !S.intermodal);
+  $("#stale").textContent = JSON.stringify(S) !== JSON.stringify(ranWith) ? "Settings changed. Run the scenario to see the impact." : "";
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".step button");
+  if (b) { const k = b.parentElement.dataset.k, [lo, hi] = LIMITS[k];
+    S[k] = Math.min(hi, Math.max(lo, S[k] + Number(b.dataset.d))); renderControls(); }
+});
+$("#im").onclick = (e) => { if (e.target.dataset.v) { S.intermodal = e.target.dataset.v === "true"; renderControls(); } };
+$("#rates").onclick = (e) => { if (e.target.dataset.v) { S.intermodal_rates = e.target.dataset.v; renderControls(); } };
+$("#reset").onclick = () => { S = structuredClone(DEFAULTS); renderControls(); };
+$("#run").onclick = run;
+
+async function run() {
+  const r = await fetch("/api/run", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(S) }).then((r) => r.json());
+  ranWith = structuredClone(S); renderResults(r); renderControls();
+}
+
+function renderResults(r) {
+  const isBase = JSON.stringify(ranWith) === JSON.stringify(DEFAULTS);
+  $("#res-title").textContent = isBase ? "Results: current policy (defaults)" : "Results: this scenario vs. current policy";
+  const delta = r.total_cost - BASE.total_cost, pct = Math.round(100 * delta / BASE.total_cost);
+  const cmp = (now, was, fmt = (x) => x) => isBase ? `<div class="d flat">baseline</div>` :
+    `<div class="d ${now === was ? "flat" : ""}">was ${fmt(was)}</div>`;
+  $("#kpis").innerHTML = `
+    <div class="kpi"><div class="l">Total freight cost</div><div class="v">${money(r.total_cost)}</div>
+      ${isBase ? `<div class="d flat">baseline</div>` : `<div class="d ${delta < 0 ? "down" : "flat"}">${delta < 0 ? "▼ " + money(-delta) + " (" + -pct + "%)" : "no savings"} vs ${money(BASE.total_cost)}</div>`}</div>
+    <div class="kpi"><div class="l">Truck / rail loads</div><div class="v">${r.by_mode.TL} TL · ${r.by_mode.IM} IM</div>${cmp(r.loads, BASE.loads, (x) => x + " loads")}</div>
+    <div class="kpi"><div class="l">Orders consolidated</div><div class="v">${r.consolidated_shipments} / ${r.orders}</div>${cmp(r.consolidated_shipments, BASE.consolidated_shipments)}</div>
+    <div class="kpi"><div class="l">Avg trailer fill</div><div class="v">${r.avg_fill_pct}%</div>${cmp(r.avg_fill_pct, BASE.avg_fill_pct, (x) => x + "%")}</div>`;
+  $("#plan").innerHTML = r.plan.map((l) => `<tr><td><span class="mode ${l.mode}">${l.mode}</span></td><td>${l.carrier}</td><td>${l.region}</td><td>${l.ship}</td><td>${l.arrive}</td>
+    <td class="num">${l.stops}</td><td class="num">${l.pallets}</td><td class="num">${l.fill_pct == null ? "—" : l.fill_pct + "%"}</td>
+    <td class="num">${money(l.cost)}</td><td class="ids">${l.shipments.join(", ")}</td></tr>`).join("");
+}
+
+// ---------------- chat
+const msgs = $("#msgs");
+function say(who, html) { const d = document.createElement("div"); d.className = "m " + who; d.innerHTML = html; msgs.appendChild(d); msgs.scrollTop = 1e9; return d; }
+const fmt = (k, v) => Array.isArray(v) ? (v.length ? v.join(", ") : "none") : k === "intermodal" ? (v ? "On" : "Off") : k === "intermodal_rates" ? v[0].toUpperCase() + v.slice(1) : v;
+
+let busy = false;
+function setBusy(b) { busy = b; $("#text").disabled = b; $("#form button").disabled = b; $("#text").placeholder = b ? "Copilot is thinking…" : "Describe a change"; if (!b) $("#text").focus(); }
+async function send(text) {
+  if (!text.trim() || busy) return;
+  say("u", esc(text)); $("#text").value = ""; $("#chips").style.display = "none";
+  const wait = say("a", `<span class="typing">Thinking…</span>`);
+  setBusy(true);
+  let r;
+  try {
+    r = await fetch("/api/chat", { method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ message: text, settings: S, thread_id: thread }) }).then((x) => { if (!x.ok) throw new Error(x.status); return x.json(); });
+  } catch (e) { wait.innerHTML = "Something went wrong reaching the copilot. Try again."; setBusy(false); return; }
+  wait.remove(); thread = r.thread_id; setBusy(false);
+  if (r.type === "question") {
+    say("a", (r.questions.length > 1 ? "A few quick questions before I change anything:" : "Quick question before I change anything:") +
+      `<ol>${r.questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ol>`);
+  } else if (r.type === "proposal") {
+    const d = say("a", `Here's the change I'd make:
+      <table>${r.diff.map((x) => `<tr><td>${x.label}</td><td class="num">${fmt(x.field, x.before)}<span class="arrow">→</span><b>${fmt(x.field, x.after)}</b></td></tr>`).join("")}</table>
+      ${r.notes.map((n) => `<div class="note">${esc(n)}</div>`).join("")}
+      <div class="btns"><button class="btn primary small" data-a="apply">Apply to scenario</button><button class="btn small" data-a="cancel">Cancel</button></div>
+      <div class="sub" style="margin-top:6px">Or type a correction.</div>`);
+    d.querySelectorAll("button").forEach((b) => b.onclick = () => { d.querySelector(".btns").remove(); send(b.dataset.a); });
+  } else {
+    if (r.type === "applied") {
+      S = structuredClone(r.settings); renderControls();
+      const ids = new Set(r.diff.map((x) => x.field.split("_")[0]));
+      [["pickup","c-pickup"],["delivery","c-delivery"],["intermodal","c-intermodal"],["max","c-stops"],["excluded","c-carriers"]].forEach(([p, id]) => {
+        if (ids.has(p)) { $("#" + id).classList.add("changed"); setTimeout(() => $("#" + id).classList.remove("changed"), 2500); } });
+      const d = say("a", esc(r.text) + `<div class="btns"><button class="btn primary small">Run scenario ▶</button></div>`);
+      d.querySelector("button").onclick = (e) => { e.target.remove(); run(); };
+    } else say("a", esc(r.text));
+  }
+}
+$("#form").onsubmit = (e) => { e.preventDefault(); send($("#text").value); };
+
+const CHIPS = ["Expand the shipment window by 2 days and allow intermodal",
+               "Let deliveries arrive up to 2 days late and use rail on spot rates",
+               "Stop using XPO and Knight-Swift",
+               "Widen pickup and delivery by 2 days both ways, allow 5 stops per truck"];
+$("#chips").innerHTML = CHIPS.map((c) => `<button class="chip">${c}</button>`).join("");
+$("#chips").onclick = (e) => { if (e.target.classList.contains("chip")) send(e.target.textContent); };
+
+(async () => {
+  const b = await fetch("/api/bootstrap").then((r) => r.json());
+  $("#mode").textContent = "Language model: " + b.mode;
+  $("#origin").textContent = `Origin ${b.origin} · ${b.shipments.length} orders over two weeks · fake data`;
+  DEFAULTS = b.defaults; S = structuredClone(DEFAULTS); BASE = b.baseline; ranWith = structuredClone(DEFAULTS);
+  CARRIERS = b.carriers; buildWindows(); buildCarriers();
+  renderControls(); renderResults(BASE);
+  $("#ship-sum").textContent = `Orders (${b.shipments.length})`;
+  $("#ships").innerHTML = b.shipments.map((s) => `<tr><td>${s.id}</td><td>${s.customer}</td><td>${s.region}</td><td class="num">${s.pallets}</td>
+    <td class="num">${s.weight_lbs.toLocaleString()}</td><td>${s.pickup}</td><td>${s.delivery}</td></tr>`).join("");
+  say("a", "Hi. Tell me how you'd like to change this scenario, in your own words. I'll ask about anything ambiguous, show you the exact change, and you decide whether to apply it.");
+})();
+</script>
+</body>
+</html>

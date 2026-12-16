@@ -39,6 +39,10 @@ python -m routing_copilot.cli diagram
 - `routing_copilot/data.py`: seeded synthetic network (DEPOT + S1..S20)
 - `routing_copilot/cli.py`: SqliteSaver + serializer allow-list, run/resume/show/diagram
 - `tests/test_graph.py`: offline evals using `InMemorySaver`
+- `scenario_copilot/`: web demo (FastAPI + one HTML page). Same split: `llm.py` (LangChain),
+  `graph.py` (LangGraph), `optimizer.py` (bare-bones heuristic, no LLM), `data.py` (fake orders,
+  real carrier names with fake rates), `app.py` (endpoints). Tests in `tests/test_scenario.py`.
+  Run: `uvicorn scenario_copilot.app:app --port 8765`
 
 ## Rules
 - **Never commit secrets.** Keys come only from the user's env or `.env` (git-ignored).

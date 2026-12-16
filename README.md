@@ -1,4 +1,85 @@
-# Routing Copilot — a LangGraph human-in-the-loop dispatch agent
+# Routing Copilot — LangGraph human-in-the-loop demos for logistics
+
+> **What this repo is (and isn't).** A proof of concept for putting an LLM in front of an
+> optimization engine with **LangChain** (language → typed constraints) and **LangGraph**
+> (clarify, approve, resume). The optimizers here are **deliberately rudimentary, bare-bones
+> stand-ins**, a greedy heuristic and a small OR-Tools model, so the demo runs anywhere.
+> They are not the point and are not production optimization engines. In a real deployment,
+> the solver node would call your existing engine's API instead.
+> All shipments, customers and rates are fake. Carrier names are real public companies;
+> their rates here are made up.
+
+This repo has two demos:
+
+1. **Scenario copilot (web app):** an analyst describes a what-if scenario in plain English.
+   The copilot asks about anything ambiguous, shows the exact settings change, and the analyst
+   applies it and runs the model.
+2. **Routing copilot (CLI):** a dispatcher's request becomes truck routes, with a feasibility
+   check and human approval before dispatch.
+
+## 1. Scenario copilot
+
+> "I want a model where I expand the shipment window by 2 days and allow intermodal."
+
+That request is ambiguous in ways that change the answer: pickup or delivery window? Early,
+late, or both? Contract or spot rail rates? The copilot asks, then proposes a diff:
+
+```
+Copilot: A few quick questions before I change anything:
+  1. Which window should I widen by 2 days: pickup, delivery, or both?
+  2. Should loads be allowed to move earlier, later, or both?
+  3. For intermodal, should the model use contract rates, spot rates, or both?
+     (We only hold contract rail rates on Chicago and Dallas.)
+You:     both windows, later only, contract
+Copilot: Here's the change I'd make:
+           Pickup window: days late     0 → 2
+           Delivery window: days late   0 → 2
+           Intermodal                 Off → On          [Apply] [Cancel]
+```
+
+The analyst applies it, presses **Run scenario**, and sees the cost impact versus the current
+policy. On the sample data that run goes from $40.6k to $29.2k.
+
+### How it works
+
+```mermaid
+graph LR
+  interpret["interpret<br/>(LLM → ScenarioDelta)"] --> check["check<br/>(plain code: what's missing?)"]
+  check -- gaps --> clarify["clarify<br/>⏸ interrupt: ask"] --> check
+  check -- complete --> propose["propose<br/>⏸ interrupt: show diff"]
+  propose -- apply --> done([settings updated])
+  propose -- correction --> interpret
+```
+
+| Layer | File | Role |
+|---|---|---|
+| **LangChain** | `scenario_copilot/llm.py` | `with_structured_output(ScenarioDelta)`: the model returns a typed *change* to the form, leaving anything the user didn't say as `null`. It's told never to guess. |
+| **LangGraph** | `scenario_copilot/graph.py` | `interrupt()` to ask questions and to wait for approval; `Command(goto=...)` for the clarify loop and revisions; checkpointed state per conversation thread. |
+| **Plain code** | `find_missing`, `apply_delta` | Decides **which questions to ask** (deterministic and unit-tested), applies the change, re-validates against the form's rules. |
+| **Optimizer** | `scenario_copilot/optimizer.py` | ⚠️ A bare-bones greedy consolidation heuristic (~150 lines): LTL vs. truckload vs. intermodal, time windows, stop limits, carrier exclusions. A placeholder for a real engine. |
+
+Key design choice: the LLM only reads language. **Code decides what is ambiguous**, so
+"expand the window by 2 days" always triggers the pickup/delivery and early/late questions.
+The copilot never runs the model; the user does.
+
+### Run it
+
+```bash
+pip install -r requirements.txt
+cp .env.example .env            # optional: add your own ANTHROPIC_API_KEY
+uvicorn scenario_copilot.app:app --port 8765
+# open http://localhost:8765
+```
+
+Without a key it uses an offline keyword parser, so it still demos end to end.
+
+### Live LLM notes
+- Verified with `anthropic:claude-sonnet-5-5`. Current Claude models reject a non-default
+  `temperature`, so the code no longer sets `temperature=0` (this was the first live-test fix).
+- The chat input locks while the model is thinking. A slow reply could otherwise let an answer
+  start a new conversation.
+
+## 2. Routing copilot (CLI)
 
 A dispatcher types a request in plain English:
 
@@ -13,7 +94,7 @@ processes because every step is checkpointed to SQLite.
 the result). Routes come from a real solver, constraints are checked by plain code, and a
 human makes the final call.
 
-## The graph
+### The graph
 
 ```mermaid
 graph TD;
@@ -32,7 +113,7 @@ graph TD;
   human_approval -. reject .-> END
 ```
 
-## LangChain vs. LangGraph in this repo
+### LangChain vs. LangGraph in this repo
 
 | Layer | File | What it does here |
 |---|---|---|
@@ -44,7 +125,7 @@ Why not just `create_agent`? A free-running tool loop lets the model decide when
 For a dispatch plan you want fixed checkpoints: validate before solving, and never dispatch
 without a human. An explicit `StateGraph` enforces that.
 
-## LangGraph features shown
+### LangGraph features shown
 
 - **Typed state + custom reducer:** `CopilotState`, `merge_scenarios` (merges parallel results, resets on re-plan)
 - **Conditional routing + bounded loop:** `route_after_validation` (repair loop capped at 3 attempts)
@@ -55,7 +136,7 @@ without a human. An explicit `StateGraph` enforces that.
 - **Resilience:** `RetryPolicy` on LLM nodes; solver time limit
 - **Graph introspection:** `python -m routing_copilot.cli diagram`
 
-## Quick start
+### Quick start
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -74,13 +155,13 @@ python -m routing_copilot.cli resume <thread_id> approve
 
 Other answers at the approval step: `approve:balanced`, `revise:skip S3 too`, `reject`.
 
-### API keys
+#### API keys
 You bring your own key. It's read from your environment or a local `.env` (git-ignored).
 With no key, an **offline mode** swaps the LLM for a deterministic rule-based parser so the
 graph, tests and CI all run free. Set `ROUTING_COPILOT_MODEL` to use another provider
 (for example `openai:gpt-4.1` after `pip install langchain-openai`).
 
-## Tests
+### Tests
 
 ```bash
 pytest -q
@@ -89,12 +170,12 @@ They run the real graph offline. They check parser cases, that every non-exclude
 served exactly once, that capacity and shift limits hold, the infeasible → clarify →
 recover path, that revisions don't keep stale scenarios, and that a rejection never dispatches.
 
-## Data
+### Data
 
 20 synthetic stops generated from a fixed seed (`data.py`). Travel time is straight-line
 distance at 35 mph plus 15 min service per stop. A prototype, not a production router.
 
-## Roadmap
+### Roadmap
 - Real road distances (OSRM) and delivery time windows
 - LLM eval set in LangSmith (request → expected spec)
 - FastAPI + small web UI for the approval step; Postgres checkpointer
