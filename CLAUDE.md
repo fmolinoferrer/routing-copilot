@@ -43,6 +43,9 @@ python -m routing_copilot.cli diagram
   `graph.py` (LangGraph), `optimizer.py` (bare-bones heuristic, no LLM), `data.py` (loads lanes/shipments/carriers CSVs from `sample_data/` or `ROUTING_COPILOT_DATA_DIR`; sample orders are fake,
   real carrier names with fake rates), `app.py` (endpoints). Tests in `tests/test_scenario.py`.
   Run: `uvicorn scenario_copilot.app:app --port 8765`
+- `evals/`: eval set for the scenario copilot's language layer (`scenario.py`: cases, target,
+  scorers; `run.py`: LangSmith experiment or local table). `pytest --llm` runs the cases live;
+  plain `pytest` never calls a model. Add a case for every real misunderstanding.
 
 ## Rules
 - **Never commit secrets.** Keys come only from the user's env or `.env` (git-ignored).

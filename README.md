@@ -144,8 +144,28 @@ The header badge says when tracing is on. Leave it off to send nothing anywhere;
 never trace. Note that traces include your prompts and data, so check what you're allowed to
 send before tracing real shipments.
 
-Natural next step: save traced requests as a LangSmith dataset and run them as an eval set
-whenever you change the prompt or the model.
+### Test the language layer: evals (optional LangSmith)
+
+Unit tests check the code; evals check whether the **model** understands planners.
+`evals/scenario.py` holds 15 requests and what the copilot should do with each: which
+clarifying questions to ask, or exactly which settings to propose, or that the request is
+out of scope. Scoring is plain code (no LLM judge): asked the right questions, proposed the
+right change, flagged out-of-scope correctly.
+
+```bash
+python -m evals.run --local     # prints PASS/FAIL per request, nothing uploaded
+python -m evals.run             # with LANGSMITH_API_KEY set: runs as a LangSmith experiment
+pytest --llm                    # same cases as pytest tests against your model (uses API credits)
+```
+
+Current results: the offline keyword parser passes 10/15 and `claude-sonnet-5-5` passes
+15/15. The misses are the messy ones ("can drop-offs run a couple days behind?").
+
+In LangSmith, the cases are uploaded once as the dataset `scenario-copilot-requests`, and
+each run becomes an experiment named after the model. Run it with two models, or before and
+after a prompt change, and compare them side by side. When the copilot gets something wrong
+in real use, find the request in your traces and add it to `CASES`; the next run uploads it.
+A plain `pytest` never calls a model; the live tests only run with `--llm`.
 
 ### Live LLM notes
 - Verified with `anthropic:claude-sonnet-5-5`. Current Claude models reject a non-default
@@ -250,5 +270,5 @@ distance at 35 mph plus 15 min service per stop. A prototype, not a production r
 
 ### Roadmap
 - Real road distances (OSRM) and delivery time windows
-- LLM eval set in LangSmith (request → expected spec); tracing is already wired in
+- LangSmith evals for the CLI copilot too (the scenario copilot has them)
 - FastAPI + small web UI for the approval step; Postgres checkpointer
