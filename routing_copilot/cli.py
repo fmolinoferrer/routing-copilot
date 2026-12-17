@@ -22,15 +22,17 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
-from . import llm
-from .graph import build_graph
-
-try:  # optional: lets users keep their own key in a local .env file
+try:  # optional: lets users keep their own key in a local .env file (load before llm reads it)
     from dotenv import load_dotenv
 
     load_dotenv()
 except ImportError:
     pass
+
+from scenario_copilot import tracing  # noqa: E402  shared LangSmith / Langfuse setup
+
+from . import llm  # noqa: E402
+from .graph import build_graph  # noqa: E402
 
 DB = "copilot.sqlite"
 
@@ -44,9 +46,8 @@ def _graph():
 
 
 def _config(thread_id: str) -> dict:
-    """Checkpoint thread + labels for LangSmith traces (ignored unless tracing is on)."""
-    return {"configurable": {"thread_id": thread_id}, "run_name": "routing-copilot",
-            "tags": ["routing-copilot"], "metadata": {"thread_id": thread_id}}
+    """Checkpoint thread + labels for LangSmith / Langfuse (ignored unless one is configured)."""
+    return tracing.run_config(thread_id, "routing-copilot", ["routing-copilot"])
 
 
 def _report(graph, config, result) -> None:
@@ -76,7 +77,9 @@ def main() -> None:
         print(build_graph().get_graph().draw_mermaid())
         return
 
-    print(f"[mode: {'offline rule-based parser' if llm.offline() else llm.MODEL}]")
+    on = tracing.backends()
+    print(f"[mode: {'offline rule-based parser' if llm.offline() else llm.MODEL}"
+          f"{' | tracing: ' + ' + '.join(on) if on else ''}]")
     graph = _graph()
 
     if args.cmd == "run":
@@ -95,4 +98,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        tracing.flush()  # Langfuse sends in the background; flush before exit

@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import re
 
+from langchain_core.runnables import RunnableLambda
+
 from scenario_copilot import llm
 from scenario_copilot.graph import apply_delta, diff, find_missing
 from scenario_copilot.state import ScenarioSettings
@@ -67,8 +69,15 @@ def examples() -> list[dict]:
                          "out_of_scope": c.get("out_of_scope", False)}} for c in CASES]
 
 
-def run_copilot(inputs: dict) -> dict:
-    """The target: one request in, what the copilot would do out."""
+def run_copilot(inputs: dict, config: dict | None = None) -> dict:
+    """The target: one request in, what the copilot would do out.
+
+    Wrapped in a runnable so a tracing `config` (e.g. Langfuse callbacks) reaches the model call.
+    """
+    return RunnableLambda(_run_copilot, name="scenario-copilot-eval").invoke(inputs, config or {})
+
+
+def _run_copilot(inputs: dict) -> dict:
     settings = inputs.get("settings") or ScenarioSettings().model_dump()
     delta = llm.interpret(inputs["message"], settings)
     missing = find_missing(delta, settings)
@@ -85,7 +94,8 @@ def run_copilot(inputs: dict) -> dict:
 
 
 # ------------------------------------------------------------------ scorers
-# LangSmith calls these with the target's outputs and the example's reference outputs.
+# Plain functions of (outputs, reference_outputs). LangSmith calls them as-is; the Langfuse
+# runner adapts them (see evals/run.py). Same cases, same scores on either service.
 
 def asks_right_questions(outputs: dict, reference_outputs: dict) -> dict:
     """Asked about exactly the ambiguous parts: not fewer (guessing), not more (nagging)."""

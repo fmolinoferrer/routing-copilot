@@ -8,7 +8,6 @@ then presses Run scenario. The Run endpoint is plain code calling the optimizer.
 
 from __future__ import annotations
 
-import os
 import uuid
 from pathlib import Path
 
@@ -25,7 +24,7 @@ try:
 except ImportError:
     pass
 
-from . import llm  # noqa: E402  (after load_dotenv so it sees the key)
+from . import llm, tracing  # noqa: E402  (after load_dotenv so it sees the keys)
 from .data import CARRIERS, DATA_DIR, LANES, ORIGIN, SHIPMENTS  # noqa: E402
 from .graph import build_graph  # noqa: E402
 from .optimizer import optimize  # noqa: E402
@@ -53,7 +52,7 @@ def bootstrap():
     defaults = ScenarioSettings().model_dump()
     return {
         "mode": "offline keyword parser" if llm.offline() else llm.MODEL,
-        "tracing": os.getenv("LANGSMITH_TRACING", "").lower() == "true",
+        "tracing": tracing.backends(),
         "origin": ORIGIN,
         "data_source": "sample data (fake)" if DATA_DIR.name == "sample_data" else DATA_DIR.name,
         "defaults": defaults,
@@ -73,11 +72,9 @@ def run(settings: ScenarioSettings):
 @app.post("/api/chat")
 def chat(body: ChatIn):
     thread = body.thread_id or uuid.uuid4().hex[:8]
-    # run_name / tags / metadata only matter if LangSmith tracing is on (see .env.example).
-    # LangSmith groups traces with the same "thread_id" metadata into one conversation.
-    config = {"configurable": {"thread_id": thread}, "run_name": "scenario-copilot",
-              "tags": ["scenario-copilot", llm.MODEL if not llm.offline() else "offline"],
-              "metadata": {"thread_id": thread}}
+    # Labels for LangSmith / Langfuse; ignored when neither is configured (see tracing.py).
+    config = tracing.run_config(thread, "scenario-copilot",
+                                ["scenario-copilot", "offline" if llm.offline() else llm.MODEL])
     paused = body.thread_id and graph.get_state(config).next
     try:
         if paused:   # we're mid-conversation: the message answers the pending interrupt

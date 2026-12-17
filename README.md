@@ -125,26 +125,29 @@ Adding a setting (say, "max transit days") means adding it to `ScenarioSettings`
 `ScenarioDelta` in `state.py`, to `apply_delta` / `find_missing` in `graph.py` if it can be
 ambiguous, to the prompt in `llm.py`, and to the form in `static/index.html`.
 
-### See what it's doing: LangSmith tracing (optional)
+### See what it's doing: tracing with LangSmith or Langfuse (optional)
 
-LangChain and LangGraph report to [LangSmith](https://smith.langchain.com) with no code
-changes: turn it on in `.env` and every conversation shows up as a trace. You can see each
-graph node (interpret → check → clarify → propose), the exact prompt and structured output of
-every model call, latency, token cost, and where an interrupt paused the run.
+Pick either service, or both. Each one turns on when its keys are in `.env`, with no code
+changes. Every conversation then shows up as one session: each graph node (interpret →
+check → clarify → propose), the exact prompt and structured output of every model call,
+latency, token cost, and where an interrupt paused the run.
 
-```bash
-LANGSMITH_TRACING=true
-LANGSMITH_API_KEY=lsv2_...          # smith.langchain.com → Settings → API Keys
-LANGSMITH_PROJECT=routing-copilot   # created on first trace
-```
+| | LangSmith | Langfuse |
+|---|---|---|
+| What it is | LangChain's own hosted service | Open-source; hosted cloud or self-host |
+| Keys in `.env` | `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY` | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (+ `LANGFUSE_BASE_URL`) |
+| Where to get them | smith.langchain.com → Settings → API Keys | Langfuse project → Settings → API Keys |
+| How it hooks in | LangChain reports to it automatically | We attach Langfuse's LangChain callback handler |
+| Conversation grouping | `thread_id` metadata → Threads | `langfuse_session_id` → Sessions |
 
-Runs are named `scenario-copilot` / `routing-copilot`, tagged with the model, and carry the
-conversation's `thread_id`, so a clarify → answer → approve exchange groups into one thread.
-The header badge says when tracing is on. Leave it off to send nothing anywhere; tests and CI
-never trace. Note that traces include your prompts and data, so check what you're allowed to
-send before tracing real shipments.
+All of this lives in `scenario_copilot/tracing.py` (~60 lines), which the web app, CLI and
+evals share. Runs are named `scenario-copilot` / `routing-copilot` and tagged with the model.
+The header badge and the CLI banner say which service is on. Leave both off and nothing is
+sent anywhere; tests and CI never trace. Traces include your prompts and data, so check what
+you're allowed to send before tracing real shipments. Self-hosted Langfuse keeps everything on
+your own servers.
 
-### Test the language layer: evals (optional LangSmith)
+### Test the language layer: evals on LangSmith or Langfuse (optional)
 
 Unit tests check the code; evals check whether the **model** understands planners.
 `evals/scenario.py` holds 15 requests and what the copilot should do with each: which
@@ -153,17 +156,20 @@ out of scope. Scoring is plain code (no LLM judge): asked the right questions, p
 right change, flagged out-of-scope correctly.
 
 ```bash
-python -m evals.run --local     # prints PASS/FAIL per request, nothing uploaded
-python -m evals.run             # with LANGSMITH_API_KEY set: runs as a LangSmith experiment
-pytest --llm                    # same cases as pytest tests against your model (uses API credits)
+python -m evals.run                       # every service with keys in .env; local table if none
+python -m evals.run --backend local       # PASS/FAIL per request, nothing uploaded
+python -m evals.run --backend langsmith   # LangSmith dataset + experiment
+python -m evals.run --backend langfuse    # Langfuse dataset + experiment
+pytest --llm                              # same cases as pytest tests (uses API credits)
 ```
 
 Current results: the offline keyword parser passes 10/15 and `claude-sonnet-5-5` passes
 15/15. The misses are the messy ones ("can drop-offs run a couple days behind?").
 
-In LangSmith, the cases are uploaded once as the dataset `scenario-copilot-requests`, and
-each run becomes an experiment named after the model. Run it with two models, or before and
-after a prompt change, and compare them side by side. When the copilot gets something wrong
+On either service, the cases are uploaded as the dataset `scenario-copilot-requests`, and each
+run becomes an experiment named after the model. Run it with two models, or before and after
+a prompt change, and compare them side by side. The same cases and scorers run on both
+services, so you can switch without rewriting anything. When the copilot gets something wrong
 in real use, find the request in your traces and add it to `CASES`; the next run uploads it.
 A plain `pytest` never calls a model; the live tests only run with `--llm`.
 
